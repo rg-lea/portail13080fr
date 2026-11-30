@@ -155,6 +155,36 @@
   .news__cta{ display:inline-flex; align-items:center; justify-content:center; gap:12px; padding:15px 26px; border-radius:12px; background:var(--navy); color:var(--white); font-weight:600; white-space:nowrap; transition:background-color .2s ease; }
   .news__cta:hover,.news__cta:focus-visible{ background:var(--navy-deep); }
 
+  /* ANNONCE : popup d'arrivée pilotée par /annonce.json */
+  .annonce{ width:min(520px,calc(100vw - 32px)); max-height:calc(100dvh - 32px); padding:0; border:0; border-radius:22px; background:var(--white); color:var(--navy); box-shadow:0 24px 60px rgba(23,27,65,.28); overflow:auto; font-family:'Outfit',sans-serif; }
+  .annonce::backdrop{ background:rgba(23,27,65,.55); backdrop-filter:blur(3px); -webkit-backdrop-filter:blur(3px); }
+  .annonce[open]{ animation:annonce-in .35s cubic-bezier(.2,.8,.2,1); }
+  .annonce[open]::backdrop{ animation:annonce-fade .35s ease; }
+  @keyframes annonce-in{ from{ opacity:0; transform:translateY(16px) scale(.98); } to{ opacity:1; transform:none; } }
+  @keyframes annonce-fade{ from{ opacity:0; } to{ opacity:1; } }
+  .annonce__band{ height:6px; background:var(--navy); }
+  .annonce--important .annonce__band{ background:var(--gold); }
+  .annonce__body{ position:relative; padding:30px 32px 28px; }
+  .annonce__close{ position:absolute; top:14px; right:14px; width:38px; height:38px; border-radius:11px; border:1.5px solid var(--line); background:transparent; color:var(--navy); display:grid; place-items:center; cursor:pointer; transition:border-color .2s ease; }
+  .annonce__close:hover,.annonce__close:focus-visible{ border-color:var(--navy); }
+  .annonce__tag{ display:inline-flex; align-items:center; gap:10px; font-size:.9rem; font-weight:700; color:var(--muted); }
+  .annonce__dot{ width:9px; height:9px; border-radius:50%; background:var(--navy); }
+  .annonce--important .annonce__dot{ background:var(--gold); }
+  .annonce__title{ margin:12px 44px 0 0; font-size:clamp(1.3rem,3.4vw,1.6rem); font-weight:700; line-height:1.2; letter-spacing:-.01em; overflow-wrap:anywhere; }
+  .annonce__title:focus{ outline:none; }
+  .annonce__msg{ margin-top:14px; display:flex; flex-direction:column; gap:10px; }
+  .annonce__msg p{ font-size:1.02rem; line-height:1.55; color:var(--muted); overflow-wrap:anywhere; }
+  .annonce__actions{ display:flex; flex-wrap:wrap; gap:12px; margin-top:24px; }
+  .annonce__cta{ display:inline-flex; align-items:center; justify-content:center; gap:12px; padding:14px 24px; border-radius:12px; background:var(--navy); color:var(--white); font-weight:600; transition:background-color .2s ease; }
+  .annonce__cta:hover,.annonce__cta:focus-visible{ background:var(--navy-deep); }
+  .annonce__ok{ padding:14px 22px; border-radius:12px; border:1.5px solid var(--line); background:transparent; color:var(--navy); font:inherit; font-weight:600; cursor:pointer; transition:border-color .2s ease; }
+  .annonce__ok:hover,.annonce__ok:focus-visible{ border-color:var(--navy); }
+  @media (max-width:640px){
+    .annonce{ border-radius:18px; }
+    .annonce__body{ padding:24px 20px 20px; }
+    .annonce__actions > *{ flex:1 1 100%; }
+  }
+
   /* FOOTER */
   .site-footer{background-color:#242E63;color:#FFFFFF;display:flex;flex-direction:column;align-items:center;padding:44px 16px;text-align:center;}
   .site-footer__logo{display:block;width:300px;height:auto;max-width:80vw;margin:0 0 24px 0;}
@@ -342,6 +372,21 @@
 
 </main>
 
+<!-- ANNONCE : popup d'arrivée (contenu dans /annonce.json, rendu en texte brut) -->
+<dialog class="annonce" id="annonce" aria-labelledby="annonceTitle">
+  <div class="annonce__band" aria-hidden="true"></div>
+  <div class="annonce__body">
+    <button type="button" class="annonce__close" id="annonceClose" aria-label="Fermer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    <span class="annonce__tag"><span class="annonce__dot" aria-hidden="true"></span><span id="annonceTag">Information</span></span>
+    <h2 class="annonce__title" id="annonceTitle" tabindex="-1" autofocus></h2>
+    <div class="annonce__msg" id="annonceMsg"></div>
+    <div class="annonce__actions">
+      <a class="annonce__cta" id="annonceCta" hidden></a>
+      <button type="button" class="annonce__ok" id="annonceOk">Fermer</button>
+    </div>
+  </div>
+</dialog>
+
 <!-- FOOTER -->
 <footer class="site-footer">
   <img src="https://actus.13080.fr/wp-content/uploads/2026/08/CIQ-LEA-Logo-rectangulaire-blanc.png" alt="CIQ Léa" class="site-footer__logo">
@@ -476,6 +521,73 @@
       renderPubs(s.key, r.recent ? out : null);
     });
   });
+})();
+</script>
+<script>
+/* Annonce d'arrivée : lit /annonce.json (même origine, donc modifiable uniquement via le dépôt GitHub).
+   Tout le contenu est inséré en texte brut (textContent), jamais en HTML ;
+   le bouton n'accepte qu'un lien https://. */
+(function () {
+  'use strict';
+  var box = document.getElementById('annonce');
+  if (!box || typeof box.showModal !== 'function' || !window.fetch) return;
+  var KEY = 'annonce-13080-vue';
+
+  function str(v, max) { return typeof v === 'string' ? v.trim().slice(0, max) : ''; }
+  function day(v, end) {
+    v = str(v, 40); if (!v) return null;
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
+    var d = m ? new Date(+m[1], +m[2] - 1, +m[3] + (end ? 1 : 0)) : new Date(v);
+    return isNaN(d) ? null : d;
+  }
+  function safeUrl(v) {
+    v = str(v, 500); if (!v) return '';
+    try { var u = new URL(v); return u.protocol === 'https:' ? u.href : ''; } catch (e) { return ''; }
+  }
+  function seen(id) { try { return localStorage.getItem(KEY) === id; } catch (e) { return false; } }
+  function remember(id) { try { localStorage.setItem(KEY, id); } catch (e) {} }
+  function track(a, n) { if (window._paq) window._paq.push(['trackEvent', 'Annonce', a, n]); }
+
+  fetch('/annonce.json?t=' + Date.now(), { cache: 'no-store', credentials: 'omit' })
+    .then(function (r) { if (!r.ok) throw 0; return r.json(); })
+    .then(function (a) {
+      if (!a || a.actif !== true) return;
+      var titre = str(a.titre, 140);
+      var paras = (Array.isArray(a.message) ? a.message : [a.message])
+        .map(function (p) { return str(p, 1200); }).filter(Boolean).slice(0, 6);
+      if (!titre && !paras.length) return;
+
+      var now = new Date(), deb = day(a.debut, false), fin = day(a.fin, true);
+      if ((deb && now < deb) || (fin && now >= fin)) return;
+
+      var id = str(a.id, 80) || titre;
+      var once = a.une_seule_fois !== false;
+      if (once && seen(id)) return;
+
+      if (a.type === 'important') { box.classList.add('annonce--important'); document.getElementById('annonceTag').textContent = 'Important'; }
+      document.getElementById('annonceTitle').textContent = titre || 'Information';
+      var msg = document.getElementById('annonceMsg');
+      paras.forEach(function (t) { var p = document.createElement('p'); p.textContent = t; msg.appendChild(p); });
+
+      var b = a.bouton || {}, href = safeUrl(b.lien), cta = document.getElementById('annonceCta');
+      if (href) {
+        cta.href = href;
+        cta.textContent = str(b.texte, 60) || 'En savoir plus';
+        var host = new URL(href).hostname;
+        if (host !== '13080.fr' && !/\.13080\.fr$/.test(host)) { cta.target = '_blank'; cta.rel = 'noopener noreferrer'; }
+        cta.hidden = false;
+        cta.addEventListener('click', function () { remember(id); track('Clic', id); });
+      }
+
+      function close() { if (box.open) box.close(); }
+      document.getElementById('annonceClose').addEventListener('click', close);
+      document.getElementById('annonceOk').addEventListener('click', close);
+      box.addEventListener('click', function (e) { if (e.target === box) close(); }); // clic sur le fond
+      box.addEventListener('close', function () { if (once) remember(id); });
+
+      setTimeout(function () { box.showModal(); track('Affichage', id); }, 700);
+    })
+    .catch(function () {});
 })();
 </script>
 </body>

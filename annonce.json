@@ -1,0 +1,17 @@
+{
+  "actif": false,
+  "id": "exemple-2026-12",
+  "type": "info",
+  "titre": "Titre de l'annonce",
+  "message": [
+    "Premier paragraphe de l'annonce.",
+    "Second paragraphe, facultatif."
+  ],
+  "bouton": {
+    "texte": "En savoir plus",
+    "lien": "https://actus.13080.fr"
+  },
+  "debut": "",
+  "fin": "",
+  "une_seule_fois": true
+}
